@@ -1,0 +1,486 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Painel de evolução de críticos</title>
+<style>
+  * { box-sizing: border-box; }
+  :root { color-scheme: light; --texto: #152238; --fundo: #e2e8f0; --cartao: #fff; --secundario: #40526b; --grade: #e5ebf3; --azul: #2563eb; --verde: #059669; --laranja: #b45309; }
+  :root[data-tema="escuro"] { color-scheme: dark; --texto: #f3f3f3; --fundo: #080808; --cartao: #151515; --secundario: #bdbdbd; --grade: #303030; --azul: #70a5ff; --verde: #34d399; --laranja: #fbbf24; }
+  body { margin: 0; font: 16px system-ui, sans-serif; color: var(--texto); background: var(--fundo); }
+  main { max-width: 1240px; padding: 28px; margin: auto; }
+  header { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 12px; margin-bottom: 20px; }
+  h1 { margin: 0; font-size: clamp(1.4rem, 4vw, 2rem); }
+  header p { margin: 0; color: var(--secundario); font-size: .875rem; }
+  .acoes { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; }
+  .campo-mes { position: relative; font-size: .875rem; }
+  .campo-mes summary { padding: 8px 12px; border: 1px solid var(--secundario); border-radius: 8px; background: var(--cartao); cursor: pointer; }
+  .opcoes-mes { position: absolute; z-index: 1; inset-inline-start: 0; top: calc(100% + 5px); min-width: max-content; max-height: 240px; overflow: auto; padding: 6px; border: 1px solid var(--secundario); border-radius: 8px; background: var(--cartao); margin: 0; }
+  .opcoes-mes label { display: flex; align-items: center; gap: 8px; padding: 5px 8px; cursor: pointer; }
+  button, select { padding: 8px 12px; border: 1px solid var(--secundario); border-radius: 8px; background: var(--cartao); color: var(--texto); font: inherit; font-size: .875rem; cursor: pointer; }
+  .grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 18px; }
+  section { min-width: 0; padding: 22px; border-radius: 16px; background: var(--cartao); box-shadow: 0 6px 24px #20314c0c; }
+  section:first-child { grid-column: 1 / -1; }
+  h2 { margin: 0 0 14px; font-size: .95rem; text-transform: uppercase; }
+  canvas { display: block; width: 100%; height: 235px; }
+  .grafico-rolavel { overflow-x: hidden; }
+  section:first-child canvas { height: 310px; }
+  output { display: block; min-height: 22px; margin-top: 7px; color: var(--secundario); font-size: .875rem; }
+  .detalhes { display: none; margin-top: 18px; }
+  .detalhes-cabecalho { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding-bottom: 12px; border-bottom: 1px solid var(--grade); }
+  .detalhes-cabecalho h2 { margin: 0; text-transform: none; font-size: 1.1rem; }
+  .detalhes-corpo { display: grid; grid-template-columns: minmax(240px, 36%) minmax(0, 1fr); gap: 20px; margin-top: 16px; }
+  .status-legenda { display: grid; gap: 8px; margin-top: 12px; font-size: .8rem; }
+  .status-legenda button { display: flex; align-items: center; gap: 8px; width: 100%; text-align: left; font-size: .8rem; }
+  .status-ponto { width: 10px; height: 10px; border-radius: 50%; flex: none; }
+  .tabela-itens { overflow: auto; max-height: 360px; border: 1px solid var(--grade); border-radius: 10px; }
+  .tabela-itens table { width: 100%; border-collapse: collapse; font-size: .82rem; }
+  .tabela-itens th, .tabela-itens td { padding: 10px; border-bottom: 1px solid var(--grade); text-align: left; }
+  .tabela-itens th { position: sticky; top: 0; background: var(--cartao); }
+  .item-link { color: var(--azul); font-weight: 700; text-decoration: underline; cursor: pointer; }
+  .linha-tempo { display: none; margin-top: 18px; }
+  @media (max-width: 700px) { .detalhes-corpo { grid-template-columns: 1fr; } }
+  @media (max-width: 700px) { main { padding: 16px; } .grid { grid-template-columns: 1fr; } section { padding: 14px; } }
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <h1>Evolução de críticos</h1>
+    <div class="acoes">
+      <select id="fonte" aria-label="Aba da planilha">
+        <option value="gid=1489733833">Histórico</option>
+        <option value="sheet=Historico%20Negativo%20Destino">Histórico Negativo Destino</option>
+      </select>
+      <details class="campo-mes" id="mes">
+        <summary id="resumo-mes">Todos os meses</summary>
+        <fieldset class="opcoes-mes" id="opcoes-mes" aria-label="Filtrar por mês" disabled>
+          <label><input type="checkbox" id="todos-meses" checked> Todos os meses</label>
+          <div id="lista-meses"></div>
+        </fieldset>
+      </details>
+      <button type="button" id="atualizar">Atualizar</button>
+      <button type="button" id="tema" aria-pressed="false">Tema escuro</button>
+    </div>
+    <p id="status" role="status">Carregando dados do Google Sheets…</p>
+  </header>
+  <div class="grid">
+    <section><h2>Painel de evolução geral de críticos</h2><canvas tabindex="0" aria-label="Série geral. Use as setas para consultar os valores."></canvas><output aria-live="polite"></output></section>
+    <section><h2>Evolução nacionais</h2><canvas tabindex="0" aria-label="Série de nacionais. Use as setas para consultar os valores."></canvas><output aria-live="polite"></output></section>
+    <section><h2>Evolução exportação (EXP/AR)</h2><canvas tabindex="0" aria-label="Série de exportação. Use as setas para consultar os valores."></canvas><output aria-live="polite"></output></section>
+  </div>
+  <section class="detalhes" id="detalhes" aria-live="polite">
+    <div class="detalhes-cabecalho"><h2 id="titulo-detalhes">Itens críticos</h2><button type="button" id="fechar-detalhes">Fechar</button></div>
+    <div class="detalhes-corpo">
+      <div><h3>Divisão de status</h3><div id="grafico-status" aria-label="Divisão de status"></div><div class="status-legenda" id="legenda-status"></div><button type="button" id="ver-todos-status" style="display:none;margin-top:10px">Ver todos os itens</button></div>
+      <div class="tabela-itens"><table><thead><tr><th>Item</th><th>Descrição</th><th>Qtd</th><th>Fábrica</th><th>Status (anotação original)</th></tr></thead><tbody id="linhas-detalhes"></tbody></table></div>
+    </div>
+  </section>
+  <section class="linha-tempo" id="historico-item"><h2 id="titulo-historico">Histórico do item</h2><div class="tabela-itens"><table><thead><tr><th>Data</th><th>Qtd</th><th>Fábrica</th><th>Status</th></tr></thead><tbody id="linhas-historico"></tbody></table></div></section>
+</main>
+<script>
+  const raiz = document.documentElement;
+  const botaoTema = document.querySelector('#tema');
+  const graficos = [];
+  function aplicarTema(escuro) {
+    raiz.dataset.tema = escuro ? 'escuro' : 'claro';
+    botaoTema.setAttribute('aria-pressed', String(escuro));
+    graficos.forEach(desenhar => desenhar());
+  }
+  try {
+    aplicarTema(localStorage.getItem('tema-criticos') === 'escuro');
+  } catch {
+    aplicarTema(false);
+  }
+  botaoTema.addEventListener('click', () => {
+    aplicarTema(raiz.dataset.tema !== 'escuro');
+    try {
+      localStorage.setItem('tema-criticos', raiz.dataset.tema);
+    } catch {
+      // O tema ainda pode ser alternado se o navegador bloquear o armazenamento local.
+    }
+  });
+  const planilha = 'https://docs.google.com/spreadsheets/d/1tfHUEqA-DZ9annmvWtUz_s8vqFOBsqNFwEb-c-LFgiI/gviz/tq';
+  const fonte = document.querySelector('#fonte');
+  const menuMes = document.querySelector('#mes');
+  const resumoMes = document.querySelector('#resumo-mes');
+  const opcoesMes = document.querySelector('#opcoes-mes');
+  const todosMeses = document.querySelector('#todos-meses');
+  const listaMeses = document.querySelector('#lista-meses');
+  const mesesSelecionados = new Set();
+  const status = document.querySelector('#status');
+  const atualizar = document.querySelector('#atualizar');
+  let dias = [];
+  let diasCarregados = [];
+  let registros = [];
+  let consulta = 0;
+  const formato = new Intl.DateTimeFormat('pt-BR', { day: '2-digit', month: '2-digit', timeZone: 'UTC' });
+  const formatoDataCompleta = new Intl.DateTimeFormat('pt-BR', { dateStyle: 'short', timeZone: 'UTC' });
+  const formatoMes = new Intl.DateTimeFormat('pt-BR', { month: 'long', year: 'numeric', timeZone: 'UTC' });
+
+  function chaveMes(dia) {
+    return dia.data.toISOString().slice(0, 7);
+  }
+
+  function aplicarFiltroMes() {
+    const quantidade = mesesSelecionados.size;
+    todosMeses.checked = quantidade === 0;
+    resumoMes.textContent = quantidade ? quantidade + (quantidade === 1 ? ' mês selecionado' : ' meses selecionados') : 'Todos os meses';
+    dias = quantidade ? diasCarregados.filter(dia => mesesSelecionados.has(chaveMes(dia))) : diasCarregados;
+    status.textContent = dias.length
+      ? 'Google Sheets · ' + dias.length + (dias.length === 1 ? ' dia exibido' : ' dias exibidos')
+      : 'A aba não tem registros com data válida.';
+    graficos.forEach(desenhar => desenhar());
+  }
+
+  function preencherFiltroMes() {
+    const meses = new Map(diasCarregados.map(dia => [chaveMes(dia), dia.data]));
+    for (const chave of mesesSelecionados) {
+      if (!meses.has(chave)) mesesSelecionados.delete(chave);
+    }
+    listaMeses.replaceChildren();
+    for (const [chave, data] of [...meses].reverse()) {
+      const opcao = document.createElement('label');
+      const caixa = document.createElement('input');
+      caixa.type = 'checkbox';
+      caixa.value = chave;
+      caixa.checked = mesesSelecionados.has(chave);
+      opcao.append(caixa, formatoMes.format(data));
+      listaMeses.append(opcao);
+    }
+    opcoesMes.disabled = meses.size === 0;
+  }
+
+  function agruparDados(tabela) {
+    const colunas = tabela.cols.map(({ label: campo = '' }) =>
+      campo.trim().toLowerCase().normalize('NFD').replace(/\p{Diacritic}/gu, '')
+    );
+    const data = colunas.indexOf('data');
+    const descricao = colunas.indexOf('descricao');
+    if (data < 0 || descricao < 0) throw new Error('Colunas esperadas ausentes');
+
+    const porDia = new Map();
+    registros = [];
+    for (const { c: linha } of tabela.rows) {
+      const celula = linha[data];
+      const valor = String(celula?.f ?? celula?.v ?? '').trim();
+      const iso = /^(\d{4})[-/](\d{1,2})[-/](\d{1,2})(?:$|[T ])/.exec(valor);
+      const br = /^(\d{1,2})\/(\d{1,2})\/(\d{2}|\d{4})(?:$| )/.exec(valor);
+      if (!iso && !br) continue;
+      const [ano, mes, dia] = iso ? iso.slice(1).map(Number) : [Number(br[3]), Number(br[2]), Number(br[1])];
+      const anoCompleto = ano < 100 ? ano + 2000 : ano;
+      const dataUtc = new Date(Date.UTC(anoCompleto, mes - 1, dia));
+      if (anoCompleto < 2020 || dataUtc.getUTCMonth() !== mes - 1 || dataUtc.getUTCDate() !== dia) continue;
+      const chave = dataUtc.toISOString().slice(0, 10);
+      const obter = nome => {
+        const indice = colunas.indexOf(nome);
+        return indice < 0 ? '' : String(linha[indice]?.f ?? linha[indice]?.v ?? '').trim();
+      };
+      const registro = { data: chave, descricao: obter('descricao'), item: obter('item'), negativo: obter('negativo'), fabrica: obter('fabrica'), status: obter('status') };
+      registros.push(registro);
+      if (!porDia.has(chave)) porDia.set(chave, { data: dataUtc, total: 0, nacionais: 0, exportacao: 0 });
+      const contagem = porDia.get(chave);
+      contagem.total++;
+      // Na planilha, EXP e AR aparecem como marcadores no fim da descrição.
+      const categoria = /\b(?:EXP|AR)\s*$/i.test(registro.descricao) ? 'exportacao' : 'nacionais';
+      contagem[categoria]++;
+    }
+    return [...porDia.values()].sort((a, b) => a.data - b.data);
+  }
+
+  const statusCores = { 'AGUARDANDO PROGRAMAÇÃO': '#94a3b8', 'EM PRODUÇÃO': '#10b981', 'PROGRAMAÇÃO PERSONALIZADA': '#ef4444', 'PROGRAMADO': '#3b82f6', 'MOLDE EM FERRAMENTARIA': '#f59e0b', 'PRIORIZADO CENTRAL': '#8b5cf6' };
+  function categoriaStatus(status) {
+    const s = String(status || '').trim().toLocaleLowerCase('pt-BR');
+    if (!s || s === '-') return 'AGUARDANDO PROGRAMAÇÃO';
+    if (s.startsWith('inicia') || s.includes('programado')) return 'PROGRAMADO';
+    if (s.includes('produção') || s.includes('producao')) return 'EM PRODUÇÃO';
+    if (s.includes('molde') && s.includes('ferramentaria')) return 'MOLDE EM FERRAMENTARIA';
+    if (s.includes('priorizado') && s.includes('central')) return 'PRIORIZADO CENTRAL';
+    return 'PROGRAMAÇÃO PERSONALIZADA';
+  }
+  function abrirDetalhes(dia, serie) {
+    const filtrados = registros.filter(r => r.data === dia.toISOString().slice(0, 10) && (serie === 'total' || (serie === 'exportacao') === /\b(?:EXP|AR)\s*$/i.test(r.descricao)));
+    document.querySelector('#titulo-detalhes').textContent = 'Itens Críticos · ' + formatoDataCompleta.format(dia);
+    document.querySelector('#detalhes').style.display = 'block';
+    const corpo = document.querySelector('#linhas-detalhes');
+    corpo.replaceChildren();
+    let exibidos = filtrados;
+    const desenharTabela = () => {
+      corpo.replaceChildren();
+      exibidos.forEach(r => {
+      const tr = document.createElement('tr');
+      const item = r.item || '—';
+      [item, r.descricao || '—', r.negativo || '0', r.fabrica || '—', r.status || 'Aguardando Programação'].forEach((valor, i) => {
+        const td = document.createElement('td');
+        if (i === 0) { const link = document.createElement('span'); link.className = 'item-link'; link.textContent = valor; link.addEventListener('click', () => abrirHistoricoItem(item)); td.append(link); }
+        else td.textContent = valor;
+        tr.append(td);
+      });
+      corpo.append(tr);
+      });
+      if (!exibidos.length) corpo.innerHTML = '<tr><td colspan="5">Não há itens detalhados para este ponto.</td></tr>';
+    };
+    desenharTabela();
+    const contagens = new Map();
+    filtrados.forEach(r => { const c = categoriaStatus(r.status); contagens.set(c, (contagens.get(c) || 0) + 1); });
+    let acumulado = 0;
+    const partes = [...contagens].map(([nome, qtd]) => { const inicio = acumulado; acumulado += qtd / filtrados.length * 100; return `${statusCores[nome]} ${inicio}% ${acumulado}%`; });
+    const donut = document.querySelector('#grafico-status');
+    donut.style.cssText = `width:160px;height:160px;border-radius:50%;margin:18px auto;background:${partes.length ? `conic-gradient(${partes.join(',')})` : 'var(--grade)'};position:relative`;
+    donut.replaceChildren();
+    const miolo = document.createElement('div'); miolo.style.cssText = 'position:absolute;inset:28%;border-radius:50%;background:var(--cartao)'; donut.append(miolo);
+    const legenda = document.querySelector('#legenda-status'); legenda.replaceChildren();
+    contagens.forEach((qtd, nome) => { const linha = document.createElement('button'); linha.type = 'button'; const bolinha = document.createElement('i'); bolinha.className = 'status-ponto'; bolinha.style.background = statusCores[nome]; linha.append(bolinha, document.createTextNode(`${nome} · ${qtd}`)); linha.addEventListener('click', () => { exibidos = filtrados.filter(r => categoriaStatus(r.status) === nome); desenharTabela(); document.querySelector('#ver-todos-status').style.display = 'inline-block'; }); legenda.append(linha); });
+    const verTodos = document.querySelector('#ver-todos-status');
+    verTodos.style.display = 'none';
+    verTodos.onclick = () => { exibidos = filtrados; desenharTabela(); verTodos.style.display = 'none'; };
+    document.querySelector('#detalhes').scrollIntoView({ behavior: 'smooth', block: 'start' });
+  }
+  function abrirHistoricoItem(item) {
+    const normalizar = valor => /^\d+$/.test(String(valor).trim()) ? String(Number(valor)).trim() : String(valor).trim().toLowerCase();
+    const registrosItem = registros.filter(r => normalizar(r.item) === normalizar(item)).sort((a, b) => a.data.localeCompare(b.data));
+    const corpo = document.querySelector('#linhas-historico');
+    corpo.replaceChildren();
+    registrosItem.forEach(r => {
+      const tr = document.createElement('tr');
+      [formatoDataCompleta.format(new Date(`${r.data}T00:00:00Z`)), r.negativo || '0', r.fabrica || '—', r.status || 'Aguardando Programação'].forEach(valor => { const td = document.createElement('td'); td.textContent = valor; tr.append(td); });
+      corpo.append(tr);
+    });
+    document.querySelector('#titulo-historico').textContent = `Histórico do item ${item}`;
+    const secao = document.querySelector('#historico-item'); secao.style.display = 'block';
+    secao.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  }
+  document.querySelector('#fechar-detalhes').addEventListener('click', () => { document.querySelector('#detalhes').style.display = 'none'; });
+
+  function consultarPlanilha(aba, id) {
+    const gid = aba.startsWith('gid=') ? aba.slice(4) : '1489733833';
+    const url = planilha + '?tqx=out:csv&gid=' + encodeURIComponent(gid);
+    return fetch(url, { signal: AbortSignal.timeout(12000), cache: 'no-store' })
+      .then(resposta => {
+        if (!resposta.ok) throw new Error('Google Sheets respondeu com HTTP ' + resposta.status + '.');
+        return resposta.text();
+      })
+      .then(texto => {
+        const linhas = [];
+        let linha = [], campo = '', aspas = false;
+        for (let i = 0; i < texto.length; i++) {
+          const caractere = texto[i];
+          if (caractere === '"' && aspas && texto[i + 1] === '"') { campo += '"'; i++; }
+          else if (caractere === '"') aspas = !aspas;
+          else if (caractere === ',' && !aspas) { linha.push(campo); campo = ''; }
+          else if ((caractere === '\n' || caractere === '\r') && !aspas) {
+            if (caractere === '\r' && texto[i + 1] === '\n') i++;
+            linha.push(campo); campo = '';
+            if (linha.some(valor => valor.trim())) linhas.push(linha);
+            linha = [];
+          } else campo += caractere;
+        }
+        if (campo || linha.length) { linha.push(campo); linhas.push(linha); }
+        if (linhas.length < 2) throw new Error('A aba não retornou registros. Confira se a planilha está compartilhada para leitura.');
+        const colunas = linhas[0].map(label => ({ label: label.replace(/^\uFEFF/, '').trim() }));
+        const rows = linhas.slice(1).map(valores => ({ c: colunas.map((_, i) => ({ v: valores[i] ?? '' })) }));
+        return { cols: colunas, rows };
+      })
+      .catch(erro => {
+        if (erro.name === 'TimeoutError' || erro.name === 'AbortError') throw new Error('Tempo esgotado ao conectar ao Google Sheets.');
+        if (erro instanceof TypeError) throw new Error('O navegador bloqueou a conexão com o Google Sheets. Abra pelo GitHub Pages ou por um servidor local.');
+        throw erro;
+      });
+  }
+
+  async function carregarDados() {
+    const atual = ++consulta;
+    status.textContent = 'Carregando dados do Google Sheets…';
+    atualizar.disabled = true;
+    opcoesMes.disabled = true;
+    dias = [];
+    graficos.forEach(desenhar => desenhar());
+    try {
+      const dados = agruparDados(await consultarPlanilha(fonte.value, atual));
+      if (atual !== consulta) return;
+      diasCarregados = dados;
+      preencherFiltroMes();
+      aplicarFiltroMes();
+    } catch (erro) {
+      if (atual === consulta) status.textContent = erro.message || 'Não foi possível carregar esta aba do Google Sheets.';
+    } finally {
+      if (atual === consulta) atualizar.disabled = false;
+    }
+  }
+
+  document.querySelectorAll('section').forEach((secao, indice) => {
+    const serie = ['total', 'nacionais', 'exportacao'][indice];
+    const corSerie = ['--azul', '--verde', '--laranja'][indice];
+    const canvas = secao.querySelector('canvas');
+    const area = document.createElement('div');
+    area.className = 'grafico-rolavel';
+    canvas.before(area);
+    area.append(canvas);
+    const leitura = secao.querySelector('output');
+    const ctx = canvas.getContext('2d');
+    let ativo = -1;
+    let margem = 36;
+    let largura = 1;
+    let altura = 1;
+
+    function desenhar() {
+      canvas.style.minWidth = '';
+      const estilo = getComputedStyle(raiz);
+      const cor = estilo.getPropertyValue(corSerie).trim();
+      const cartao = estilo.getPropertyValue('--cartao').trim();
+      const texto = estilo.getPropertyValue('--texto').trim();
+      const w = canvas.clientWidth;
+      const h = canvas.clientHeight;
+      const escala = window.devicePixelRatio || 1;
+      canvas.width = Math.round(w * escala);
+      canvas.height = Math.round(h * escala);
+      ctx.setTransform(escala, 0, 0, escala, 0, 0);
+      if (!dias.length) {
+        ativo = -1;
+        leitura.textContent = '';
+        return;
+      }
+      const valores = dias.map(dia => dia[serie]);
+      const datas = dias.map(dia => formato.format(dia.data));
+      const maximo = Math.max(...valores);
+      const passo = Math.max(1, Math.ceil(maximo / 6));
+      const teto = Math.max(passo, Math.ceil(maximo / passo) * passo);
+      if (ativo < 0 || ativo >= valores.length) ativo = valores.length - 1;
+      largura = Math.max(1, w - margem - 16);
+      altura = h - 58;
+      const passoX = valores.length > 1 ? largura / (valores.length - 1) : largura;
+      const x = i => margem + largura * (valores.length === 1 ? .5 : i / (valores.length - 1));
+      const y = valor => 26 + altura * (1 - valor / teto);
+      ctx.font = '12px system-ui';
+      ctx.fillStyle = estilo.getPropertyValue('--secundario').trim();
+      ctx.textAlign = 'right';
+      for (let valor = 0; valor <= teto; valor += passo) {
+        ctx.strokeStyle = estilo.getPropertyValue('--grade').trim();
+        ctx.beginPath();
+        ctx.moveTo(margem, y(valor));
+        ctx.lineTo(w - 16, y(valor));
+        ctx.stroke();
+        ctx.fillText(valor, margem - 8, y(valor) + 4);
+      }
+      ctx.textAlign = 'center';
+      const intervaloData = Math.max(1, Math.ceil(54 / passoX));
+      datas.forEach((data, ponto) => {
+        if (ponto % intervaloData === 0 || ponto === datas.length - 1) ctx.fillText(data, x(ponto), h - 7);
+      });
+      const fundo = ctx.createLinearGradient(0, 14, 0, y(0));
+      fundo.addColorStop(0, cor + '50');
+      fundo.addColorStop(1, cor + '08');
+      const linha = () => valores.forEach((valor, i) => {
+        if (i === 0) ctx.moveTo(x(i), y(valor));
+        else ctx.lineTo(x(i), y(valor));
+      });
+      ctx.beginPath();
+      linha();
+      ctx.lineTo(x(valores.length - 1), y(0));
+      ctx.lineTo(x(0), y(0));
+      ctx.closePath();
+      ctx.fillStyle = fundo;
+      ctx.fill();
+      ctx.beginPath();
+      linha();
+      ctx.strokeStyle = cor;
+      ctx.lineWidth = 2;
+      ctx.lineJoin = 'round';
+      ctx.stroke();
+      valores.forEach((valor, i) => {
+        ctx.beginPath();
+        ctx.arc(x(i), y(valor), i === ativo ? 5 : 2.5, 0, 2 * Math.PI);
+        ctx.fillStyle = i === ativo ? cor : cartao;
+        ctx.fill();
+        ctx.stroke();
+      });
+      ctx.font = '600 12px system-ui';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      const ocupados = [];
+      const ordem = [...valores.keys()];
+      ordem.forEach((i, posicao) => {
+        if (i === ativo && posicao > 0) return;
+        const valor = String(valores[i]);
+        const larguraRotulo = ctx.measureText(valor).width + 10;
+        const esquerda = Math.min(w - larguraRotulo - 1, Math.max(0, x(i) - larguraRotulo / 2));
+        const topo = Math.max(2, y(valores[i]) - 23);
+        const conflita = ocupados.some(area =>
+          esquerda < area.direita + 3 && esquerda + larguraRotulo + 3 > area.esquerda &&
+          topo < area.topo + 19 && topo + 19 > area.topo
+        );
+        if (conflita) return;
+        ocupados.push({ esquerda, direita: esquerda + larguraRotulo, topo });
+        ctx.fillStyle = cartao;
+        ctx.beginPath();
+        ctx.roundRect(esquerda, topo, larguraRotulo, 16, 4);
+        ctx.fill();
+        ctx.fillStyle = texto;
+        ctx.fillText(valor, esquerda + larguraRotulo / 2, topo + 8);
+      });
+      leitura.textContent = formatoDataCompleta.format(dias[ativo].data) + ' · ' + valores[ativo] + ' críticos';
+    }
+
+    canvas.addEventListener('pointermove', evento => {
+      if (!dias.length) return;
+      const posicao = evento.clientX - canvas.getBoundingClientRect().left;
+      const anterior = ativo;
+      ativo = Math.min(dias.length - 1, Math.max(0, Math.round((posicao - margem) * (dias.length - 1) / largura)));
+      if (ativo !== anterior) desenhar();
+    });
+    canvas.addEventListener('click', evento => {
+      if (!dias.length) return;
+      const posicao = evento.clientX - canvas.getBoundingClientRect().left;
+      const ponto = Math.min(dias.length - 1, Math.max(0, Math.round((posicao - margem) * (dias.length - 1) / largura)));
+      const valores = dias.map(dia => dia[serie]);
+      const passo = Math.max(1, Math.ceil(Math.max(...valores) / 6));
+      const teto = Math.max(passo, Math.ceil(Math.max(...valores) / passo) * passo);
+      const yPonto = 26 + (canvas.clientHeight - 58) * (1 - valores[ponto] / teto);
+      const xPonto = margem + largura * (dias.length === 1 ? .5 : ponto / (dias.length - 1));
+      if (Math.abs(posicao - xPonto) > 18 || Math.abs(evento.clientY - canvas.getBoundingClientRect().top - yPonto) > 22) return;
+      abrirDetalhes(dias[ponto].data, serie);
+    });
+    canvas.addEventListener('keydown', evento => {
+      if (evento.key === 'Enter' || evento.key === ' ') {
+        if (!dias.length) return;
+        evento.preventDefault();
+        abrirDetalhes(dias[ativo < 0 ? dias.length - 1 : ativo].data, serie);
+        return;
+      }
+      if (!dias.length || (evento.key !== 'ArrowLeft' && evento.key !== 'ArrowRight')) return;
+      evento.preventDefault();
+      ativo = Math.min(dias.length - 1, Math.max(0, ativo + (evento.key === 'ArrowRight' ? 1 : -1)));
+      desenhar();
+    });
+    new ResizeObserver(desenhar).observe(area);
+    graficos.push(desenhar);
+    desenhar();
+  });
+  fonte.addEventListener('change', carregarDados);
+  opcoesMes.addEventListener('change', evento => {
+    const caixa = evento.target;
+    if (caixa === todosMeses) {
+      mesesSelecionados.clear();
+      listaMeses.querySelectorAll('input').forEach(opcao => { opcao.checked = false; });
+    } else if (caixa.checked) {
+      mesesSelecionados.add(caixa.value);
+    } else {
+      mesesSelecionados.delete(caixa.value);
+    }
+    aplicarFiltroMes();
+  });
+  document.addEventListener('click', evento => {
+    if (!menuMes.contains(evento.target)) menuMes.open = false;
+  });
+  menuMes.addEventListener('keydown', evento => {
+    if (evento.key === 'Escape') {
+      menuMes.open = false;
+      resumoMes.focus();
+    }
+  });
+  atualizar.addEventListener('click', carregarDados);
+  carregarDados();
+</script>
+</body>
+</html>
